@@ -1,5 +1,6 @@
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 import https from 'https';
 
 // Plugin server-side per scaricare ed aggregare i prezzi MIMIT in tempo reale
@@ -107,10 +108,48 @@ function mimitFuelPlugin(): Plugin {
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), mimitFuelPlugin()],
+  plugins: [
+    react(),
+    mimitFuelPlugin(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+      manifest: {
+        name: 'Trip Calculator - Costi Viaggio & Pedaggi',
+        short_name: 'TripCalc',
+        description: 'Calcola costi di carburante, ricarica elettrica e pedaggi autostradali con precisione',
+        theme_color: '#2563eb',
+        background_color: '#ffffff',
+        display: 'standalone',
+        orientation: 'portrait',
+        start_url: '/',
+        icons: [
+          {
+            src: '/pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png'
+          },
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png'
+          },
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable'
+          }
+        ]
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,json}']
+      }
+    })
+  ],
   server: {
-    host: '127.0.0.1', // Forza IPv4 evitando i conflitti di permessi su IPv6 (::1) in Windows
-    port: 5173,        // Porta standard Vite (evita conflitti con Hyper-V/WSL su porta 3000)
+    host: '0.0.0.0',   // Permette l'accesso anche da smartphone collegati alla stessa rete locale Wi-Fi
+    port: 5173,        // Porta standard Vite
     strictPort: false, // Se occupata, passa automaticamente a 5174, 5175...
     open: true
   }
