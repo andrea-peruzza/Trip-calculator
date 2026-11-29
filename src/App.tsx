@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Coordinates, ConsumptionUnit, FuelPrices, FuelType, RouteCalculationResult, VehiclePreset, VehicleType, CarDatasetEntry, WaypointItem } from './types';
-import { VEHICLE_PRESETS } from './data/vehiclePresets';
+import { CAR_DATASET } from './data/carDatasetService';
 import { DEFAULT_FUEL_PRICES, fetchRealTimeFuelPrices } from './services/fuelService';
 import { calculateRoute } from './services/routingService';
 import { LocationInput } from './components/LocationInput';
@@ -9,31 +9,50 @@ import { CostSummary } from './components/CostSummary';
 import { MapView } from './components/Map';
 import { Route, ArrowUpDown, Sparkles, AlertCircle, Coins, Plus, Trash2 } from 'lucide-react';
 
-export function App() {
-  // Punti di partenza e arrivo (Preimpostati di esempio: Milano -> Bologna)
-  const [originName, setOriginName] = useState('Milano, Lombardia, Italia');
-  const [originCoords, setOriginCoords] = useState<Coordinates | null>({ lat: 45.4642, lng: 9.1900 });
+// Fiat Punto TwinAir 0.9L dal dataset come veicolo di default
+const DEFAULT_PUNTO_TWINAIR: CarDatasetEntry = CAR_DATASET.find(
+  c => c.id === 'car-970' || (c.make === 'Fiat' && c.model === 'Punto TwinAir')
+) || {
+  id: 'car-970',
+  make: 'Fiat',
+  model: 'Punto TwinAir',
+  fullName: 'Fiat Punto TwinAir 0.9L',
+  engineSize: 0.9,
+  cylinders: 2,
+  fuel: 'E/N',
+  fuelConsumptionComb: 7.48,
+  co2Emissions: 98,
+  fuelConsumptionGPL: 8.25
+};
 
-  const [destName, setDestName] = useState('Bologna, Emilia-Romagna, Italia');
-  const [destCoords, setDestCoords] = useState<Coordinates | null>({ lat: 44.4949, lng: 11.3426 });
+export function App() {
+  // Punti di partenza e arrivo (inizialmente vuoti)
+  const [originName, setOriginName] = useState('');
+  const [originCoords, setOriginCoords] = useState<Coordinates | null>(null);
+
+  const [destName, setDestName] = useState('');
+  const [destCoords, setDestCoords] = useState<Coordinates | null>(null);
 
   // Tappe intermedie
   const [waypoints, setWaypoints] = useState<WaypointItem[]>([]);
 
-  // Stato Mezzo e Carburante
+  // Stato Mezzo e Carburante: Fiat Punto TwinAir 0.9 bifuel (10% benzina, 90% gpl)
   const [vehicleType, setVehicleType] = useState<VehicleType>('car');
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('car-diesel-compact');
-  const [selectedPreset, setSelectedPreset] = useState<VehiclePreset | null>(VEHICLE_PRESETS[2]);
-  const [selectedCarDataset, setSelectedCarDataset] = useState<CarDatasetEntry | null>(null);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('custom');
+  const [selectedPreset, setSelectedPreset] = useState<VehiclePreset | null>(null);
+  const [selectedCarDataset, setSelectedCarDataset] = useState<CarDatasetEntry | null>(DEFAULT_PUNTO_TWINAIR);
   
-  const [fuelType, setFuelType] = useState<FuelType>('diesel');
-  const [consumption, setConsumption] = useState<number>(4.8);
-  const [consumptionGPL, setConsumptionGPL] = useState<number>(0);
+  const [fuelType, setFuelType] = useState<FuelType>('lpg');
+  const [consumption, setConsumption] = useState<number>(DEFAULT_PUNTO_TWINAIR.fuelConsumptionComb || 7.48);
+  const [consumptionGPL, setConsumptionGPL] = useState<number>(DEFAULT_PUNTO_TWINAIR.fuelConsumptionGPL || 8.25);
   const [consumptionUnit, setConsumptionUnit] = useState<ConsumptionUnit>('l/100km');
-  const [co2PerKm, setCo2PerKm] = useState<number | null>(null);
+  const [co2PerKm, setCo2PerKm] = useState<number | null>(DEFAULT_PUNTO_TWINAIR.co2Emissions || 98);
   
   const [fuelPrices, setFuelPrices] = useState<FuelPrices>(DEFAULT_FUEL_PRICES);
-  const [fuelPrice, setFuelPrice] = useState<number>(DEFAULT_FUEL_PRICES.diesel);
+  // Rapporto bifuel 90% GPL e 10% benzina
+  const initialRatioGpl = 0.90;
+  const initialCombinedPrice = Math.round((initialRatioGpl * DEFAULT_FUEL_PRICES.lpg + (1 - initialRatioGpl) * DEFAULT_FUEL_PRICES.petrol) * 1000) / 1000;
+  const [fuelPrice, setFuelPrice] = useState<number>(initialCombinedPrice);
   const [customPetrolPrice, setCustomPetrolPrice] = useState<number>(DEFAULT_FUEL_PRICES.petrol);
   const [customLpgPrice, setCustomLpgPrice] = useState<number>(DEFAULT_FUEL_PRICES.lpg);
 
@@ -58,7 +77,11 @@ export function App() {
 
       // Aggiorna i prezzi predefiniti associati al tipo di carburante corrente
       setFuelPrice((prevPrice) => {
-        // Se il prezzo corrente coincideva con uno dei valori di default, aggiornalo al nuovo MIMIT
+        // Se è selezionata una vettura bifuel E/N, ricalcola il prezzo combinato con le medie live MIMIT
+        if (selectedCarDataset && selectedCarDataset.fuel === 'E/N') {
+          const ratio = bifuelRatio / 100;
+          return Math.round((ratio * livePrices.lpg + (1 - ratio) * livePrices.petrol) * 1000) / 1000;
+        }
         if (fuelType === 'petrol') return livePrices.petrol;
         if (fuelType === 'diesel') return livePrices.diesel;
         if (fuelType === 'lpg') return livePrices.lpg;
@@ -137,10 +160,12 @@ export function App() {
     }
   };
 
-  // Calcola automaticamente all'avvio se le coordinate sono precompilate
+  // Calcola automaticamente all'avvio solo se sono presenti sia partenza che arrivo
   React.useEffect(() => {
     updateRealTimePrices();
-    handleCalculate();
+    if (originCoords && destCoords) {
+      handleCalculate();
+    }
   }, []);
 
   const availableRoutes = routeResult

@@ -64,10 +64,19 @@ export const VehicleSelector: React.FC<VehicleSelectorProps> = ({
   co2PerKm,
   onCo2PerKmChange,
 }) => {
-  const [carSearchQuery, setCarSearchQuery] = useState('');
+  const [carSearchQuery, setCarSearchQuery] = useState(
+    selectedCarDataset ? `${selectedCarDataset.make} ${selectedCarDataset.model}` : ''
+  );
   const [carResults, setCarResults] = useState<CarDatasetEntry[]>([]);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+
+  // Mantieni sincronizzato il campo di ricerca con selectedCarDataset se cambia dall'esterno
+  useEffect(() => {
+    if (selectedCarDataset) {
+      setCarSearchQuery(`${selectedCarDataset.make} ${selectedCarDataset.model}`);
+    }
+  }, [selectedCarDataset]);
 
   const filteredPresets = VEHICLE_PRESETS.filter(p => p.type === vehicleType);
 
